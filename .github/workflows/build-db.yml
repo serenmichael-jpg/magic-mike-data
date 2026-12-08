@@ -1,0 +1,36 @@
+name: Database carte e prezzi
+
+on:
+  schedule:
+    - cron: "30 14 * * *"   # ogni giorno, dopo l'aggiornamento MTGJSON (9:00 costa est USA)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/**", ".github/workflows/build-db.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-db
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ijson
+      - name: Costruisci il database
+        run: python scripts/build_db.py
+      - name: Pubblica nella release "db"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view db >/dev/null 2>&1 || gh release create db --title "Database carte" --notes "Aggiornato ogni giorno in automatico."
+          gh release upload db out/cards.sqlite.gz out/version.json --clobber
+          cat out/version.json
