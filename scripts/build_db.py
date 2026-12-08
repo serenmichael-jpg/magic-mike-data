@@ -55,7 +55,17 @@ def norm(s):
 def bulk_urls():
     req = urllib.request.Request("https://api.scryfall.com/bulk-data", headers=UA)
     data = json.load(urllib.request.urlopen(req))
-    return {d["type"]: (d["download_uri"], d["updated_at"]) for d in data["data"]}
+    out = {}
+    for d in data["data"]:
+        uri = d.get("download_uri") or d.get("download_url")
+        if uri:
+            out[d["type"]] = (uri, d.get("updated_at", ""))
+        else:
+            log("voce bulk senza download_uri:", json.dumps(d)[:500])
+    missing = {"all_cards", "rulings"} - out.keys()
+    if missing:
+        raise SystemExit(f"Bulk Scryfall mancanti: {missing}")
+    return out
 
 
 SCHEMA = """
