@@ -57,11 +57,10 @@ def bulk_urls():
     data = json.load(urllib.request.urlopen(req))
     out = {}
     for d in data["data"]:
-        uri = d.get("download_uri") or d.get("download_url")
+        # Dal 2026 Scryfall pubblica i bulk come JSON Lines compressi (jsonl_download_uri).
+        uri = d.get("jsonl_download_uri") or d.get("download_uri")
         if uri:
             out[d["type"]] = (uri, d.get("updated_at", ""))
-        else:
-            log("voce bulk senza download_uri:", json.dumps(d)[:500])
     missing = {"all_cards", "rulings"} - out.keys()
     if missing:
         raise SystemExit(f"Bulk Scryfall mancanti: {missing}")
@@ -136,10 +135,29 @@ def num(v):
         return None
 
 
+def iter_bulk(path):
+    """Legge un bulk Scryfall: JSON Lines (anche .gz) oppure un array JSON."""
+    opener = gzip.open if path.endswith(".gz") else open
+    if ".jsonl" in path:
+        with opener(path, "rt", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    yield json.loads(line)
+    else:
+        with opener(path, "rb") as f:
+            yield from ijson.items(f, "item", use_float=True)
+
+
+def bulk_file(url, name):
+    ext = ".jsonl.gz" if url.endswith(".jsonl.gz") else ".jsonl" if url.endswith(".jsonl") else ".json"
+    return os.path.join(WORK, name + ext)
+
+
 def build_cards(db, path):
     n = 0
-    with gzip.open(path) if path.endswith(".gz") else open(path, "rb") as f:
-        for c in ijson.items(f, "item", use_float=True):
+    if True:
+        for c in iter_bulk(path):
             if c.get("lang") not in LANGS or c.get("digital"):
                 continue
             faces = c.get("card_faces")
@@ -200,8 +218,8 @@ def build_sets(db):
 
 
 def build_rulings(db, path):
-    with open(path, "rb") as f:
-        for r in ijson.items(f, "item"):
+    if True:
+        for r in iter_bulk(path):
             db.execute("INSERT INTO rulings VALUES (?,?,?,?)",
                        (r["oracle_id"], r.get("published_at"), r.get("source"), r["comment"]))
 
@@ -261,8 +279,8 @@ def main():
     os.makedirs(WORK, exist_ok=True)
     os.makedirs(OUT, exist_ok=True)
     urls = bulk_urls()
-    all_cards = download(urls["all_cards"][0], os.path.join(WORK, "all_cards.json"))
-    rulings = download(urls["rulings"][0], os.path.join(WORK, "rulings.json"))
+    all_cards = download(urls["all_cards"][0], bulk_file(urls["all_cards"][0], "all_cards"))
+    rulings = download(urls["rulings"][0], bulk_file(urls["rulings"][0], "rulings"))
     printings = os.path.join(WORK, "AllPrintings.sqlite")
     if not os.path.exists(printings):
         xz = download("https://mtgjson.com/api/v5/AllPrintings.sqlite.xz", printings + ".xz")
