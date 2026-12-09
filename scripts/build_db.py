@@ -156,10 +156,13 @@ def bulk_file(url, name):
 
 def build_cards(db, path):
     n = 0
+    gc = {}
     if True:
         for c in iter_bulk(path):
             if c.get("digital"):
                 continue
+            if c.get("game_changer") and c.get("oracle_id"):
+                gc[c["oracle_id"]] = c["name"]
             # Le stampe in altre lingue servono solo a completare i precon stampati solo in quella lingua
             # (Secret Lair giapponesi, Duel Deck giapponesi, Jumpstart phyrexiano...):
             # le teniamo ora e build_precons toglie quelle che nessun mazzo usa.
@@ -209,6 +212,10 @@ def build_cards(db, path):
             if n % 50000 == 0:
                 log("carte:", n)
     log("carte totali:", n)
+    # Game Changer ufficiali per i bracket Commander (flag di Scryfall, sempre aggiornato).
+    db.execute("CREATE TABLE game_changers (oracle_id TEXT PRIMARY KEY, name TEXT NOT NULL)")
+    db.executemany("INSERT INTO game_changers VALUES (?,?)", gc.items())
+    log("game changer:", len(gc))
 
 
 def build_sets(db):
