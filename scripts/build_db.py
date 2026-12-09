@@ -160,10 +160,9 @@ def build_cards(db, path):
         for c in iter_bulk(path):
             if c.get("digital"):
                 continue
-            # Le stampe solo giapponesi/phyrexiane dei Secret Lair servono a completare i precon:
+            # Le stampe in altre lingue servono solo a completare i precon stampati solo in quella lingua
+            # (Secret Lair giapponesi, Duel Deck giapponesi, Jumpstart phyrexiano...):
             # le teniamo ora e build_precons toglie quelle che nessun mazzo usa.
-            if c.get("lang") not in LANGS and c.get("set") != "sld":
-                continue
             faces = c.get("card_faces")
             first = faces[0] if faces else {}
             image_uris = c.get("image_uris") or {}
@@ -315,7 +314,7 @@ def build_precons(db):
                 db.executemany("INSERT INTO precon_cards VALUES (?,?,?,?,?)", rows)
                 n += 1
         log("precon:", n)
-        db.execute("DELETE FROM cards WHERE set_code = 'sld' AND lang NOT IN ('en', 'it') "
+        db.execute("DELETE FROM cards WHERE lang NOT IN ('en', 'it') "
                    "AND id NOT IN (SELECT scryfall_id FROM precon_cards)")
     except Exception as e:  # il database resta valido anche senza precon
         log("precon non disponibili:", e)
