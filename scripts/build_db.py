@@ -275,6 +275,46 @@ def apply_mtgjson_prices(db, printings_sqlite, prices_json):
     return date
 
 
+PRECON_SCHEMA = """
+CREATE TABLE precons (id TEXT PRIMARY KEY, code TEXT, name TEXT NOT NULL, type TEXT, release_date TEXT, cards INTEGER);
+CREATE TABLE precon_cards (deck_id TEXT NOT NULL, scryfall_id TEXT NOT NULL, quantity INTEGER NOT NULL, board TEXT NOT NULL, foil INTEGER NOT NULL);
+CREATE INDEX precon_cards_deck ON precon_cards(deck_id);
+"""
+
+BOARDS = {"commander": "commander", "mainBoard": "main", "sideBoard": "side"}
+
+
+def build_precons(db):
+    """Mazzi ufficiali (precon) da MTGJSON AllDeckFiles: una riga per mazzo e le sue carte."""
+    import tarfile
+    db.executescript(PRECON_SCHEMA)
+    try:
+        path = download("https://mtgjson.com/api/v5/AllDeckFiles.tar.xz", os.path.join(WORK, "AllDeckFiles.tar.xz"))
+        n = 0
+        with tarfile.open(path, "r:xz") as tar:
+            for m in tar:
+                if not m.isfile() or not m.name.endswith(".json"):
+                    continue
+                d = json.load(tar.extractfile(m)).get("data") or {}
+                deck_id = os.path.splitext(os.path.basename(m.name))[0]
+                rows = []
+                for key, board in BOARDS.items():
+                    for c in d.get(key) or []:
+                        sid = (c.get("identifiers") or {}).get("scryfallId")
+                        if sid:
+                            rows.append((deck_id, sid, int(c.get("count") or 1), board, 1 if c.get("isFoil") or c.get("isEtched") else 0))
+                if not rows:
+                    continue
+                total = sum(r[2] for r in rows if r[3] != "side")
+                db.execute("INSERT OR REPLACE INTO precons VALUES (?,?,?,?,?,?)",
+                           (deck_id, (d.get("code") or "").lower(), d.get("name") or deck_id, d.get("type"), d.get("releaseDate"), total))
+                db.executemany("INSERT INTO precon_cards VALUES (?,?,?,?,?)", rows)
+                n += 1
+        log("precon:", n)
+    except Exception as e:  # il database resta valido anche senza precon
+        log("precon non disponibili:", e)
+
+
 def main():
     os.makedirs(WORK, exist_ok=True)
     os.makedirs(OUT, exist_ok=True)
@@ -298,6 +338,7 @@ def main():
     build_cards(db, all_cards)
     build_rulings(db, rulings)
     price_date = apply_mtgjson_prices(db, printings, prices)
+    build_precons(db)
     db.executescript(INDEXES)
     built_at = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     version = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d%H%M")
