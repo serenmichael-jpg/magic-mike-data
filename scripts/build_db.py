@@ -24,8 +24,9 @@ import ijson
 UA = {"User-Agent": "MagicMikeDataBuilder/1.0", "Accept": "application/json"}
 WORK = os.environ.get("WORK_DIR", "work")
 OUT = os.environ.get("OUT_DIR", "out")
-LANGS = {"en", "it"}
+LANGS = {"en", "it", "ja", "ru", "pt", "zhs", "zht"}  # codici Scryfall
 SCHEMA_VERSION = 1
+KEEP = ",".join(f"'{l}'" for l in sorted(LANGS))
 
 
 def log(*a):
@@ -321,11 +322,11 @@ def build_precons(db):
                 db.executemany("INSERT INTO precon_cards VALUES (?,?,?,?,?)", rows)
                 n += 1
         log("precon:", n)
-        db.execute("DELETE FROM cards WHERE lang NOT IN ('en', 'it') "
+        db.execute(f"DELETE FROM cards WHERE lang NOT IN ({KEEP}) "
                    "AND id NOT IN (SELECT scryfall_id FROM precon_cards)")
     except Exception as e:  # il database resta valido anche senza precon
         log("precon non disponibili:", e)
-        db.execute("DELETE FROM cards WHERE lang NOT IN ('en', 'it')")
+        db.execute(f"DELETE FROM cards WHERE lang NOT IN ({KEEP})")
 
 
 def main():
